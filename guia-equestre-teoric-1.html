@@ -192,9 +192,9 @@
     <label for="input-group">Curs</label>
     <select id="input-group">
       <option value="">Selecciona el teu curs</option>
-      <option>1A GUIAMN</option>
-      <option>1B GUIAMN</option>
-      <option>1C GUIAMN</option>
+      <option>2A GUIAMN</option>
+      <option>2B GUIAMN</option>
+      <option>2C GUIAMN</option>
     </select>
     <p id="start-error" class="note hidden" style="color:var(--red); margin:-8px 0 14px;">Cal omplir el nom i el curs.</p>
     <button id="btn-start">Començar examen</button>
@@ -801,8 +801,10 @@ function updateTimerDisplay(){
 }
 
 // ---------- detecció de sortides ----------
+const IS_IPHONE = /iPhone|iPod/.test(navigator.userAgent);   // a l'iPhone «blur» salta amb el centre de notificacions, el selector d'apps, etc.: només comptem canvis reals d'aplicació
 function handleViolation(reason){
   if (!examActive || finished) return;
+  if (state.warningPending) return;   // una sola sortida pot generar diversos esdeveniments (blur + canvi d'app, segons a part): no es compten fins que l'alumne ha llegit l'avís
   const now = Date.now();
   if (now - lastViolationTime < 3000) return;
   lastViolationTime = now;
@@ -812,13 +814,13 @@ function handleViolation(reason){
   if (state.violationCount >= CONFIG.violationLimit) finish("entregat automàticament per excés de sortides de pantalla");
 }
 function showViolationModal(msg){ $('violation-text').textContent = msg; $('violation-overlay').classList.remove('hidden'); }
-$('btn-violation-ok').addEventListener('click', () => { $('violation-overlay').classList.add('hidden'); if (state){ state.warningPending = false; saveState(); } });
+$('btn-violation-ok').addEventListener('click', () => { $('violation-overlay').classList.add('hidden'); lastViolationTime = Date.now(); if (state){ state.warningPending = false; saveState(); } });
 document.addEventListener('visibilitychange', () => {
   if (!examActive) return;
   if (document.hidden) handleViolation("un canvi de pestanya o d'aplicació");
   else if (state.warningPending) showViolationModal(VIOLATION_MSG);
 });
-window.addEventListener('blur', () => { if (examActive) handleViolation("una pèrdua de focus de la finestra"); });
+window.addEventListener('blur', () => { if (examActive && !IS_IPHONE) handleViolation("una pèrdua de focus de la finestra"); });
 function onFullscreenChange(){
   const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
   if (examActive && !isFs && !manualFullscreenExit) handleViolation("una sortida de pantalla completa");
@@ -875,6 +877,9 @@ function buildSheetDetail(reason, nota){
   if (nota) L.push('AUTO: ' + nota.parts.map(p => p.id + ' ' + fmtNota(p.got) + '/' + fmtNota(p.pts)).join(' · ') + ' → ' + fmtNota(nota.total) + '/10');
   else L.push("AUTO: no s'ha pogut calcular la nota orientativa");
   if (inc.length) L.push('INCIDÈNCIES: ' + inc.join('; '));
+  if (state.violations && state.violations.length){
+    L.push('SORTIDES: ' + state.violations.map((v,i) => { const t = new Date(v.time); return (i+1) + ') ' + pad(t.getHours()) + ':' + pad(t.getMinutes()) + ':' + pad(t.getSeconds()) + ' ' + v.reason; }).join(' · '));
+  }
   L.push('(✔ correcte · ✘ incorrecte · · en blanc · ◐ parcial)', '');
   PARTS.forEach((part,pi) => {
     const gp = nota ? nota.parts[pi] : null;
